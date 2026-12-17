@@ -6,7 +6,7 @@
 <title>Candlelight Bookshelf</title>
 <style>
   :root {
-    --row-h: calc((100vh - 150px) / 4);
+    --row-h: calc((100vh - 174px) / 4); /* replaced by fitScreen() with the visible height */
     --board-h: 18px;
     --side-w: 30px;
     --wood-dark: #2a1709;
@@ -25,7 +25,7 @@
 
   /* ── ROOM ─────────────────────────────────────────── */
   #room {
-    position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0;
     overflow-x: auto; overflow-y: hidden;
     scrollbar-width: none;
     cursor: grab;
@@ -59,9 +59,9 @@
   #bookcase {
     position: relative;
     display: inline-block;
-    margin: 56px 80px 40px;
+    margin: 56px 80px 24px;
     padding: 14px var(--side-w) 0;
-    min-width: calc(100vw - 160px);
+    min-width: var(--case-min-w, calc(100vw - 160px));
     background:
       repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0 2px, transparent 2px 9px, rgba(255,255,255,0.015) 9px 11px, transparent 11px 23px),
       linear-gradient(180deg, #1c0f06, #160c05 60%, #120904);
@@ -248,7 +248,7 @@
 
   /* ── COVER OVERLAY ────────────────────────────────── */
   #overlay {
-    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50;
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 50;
     display: flex; align-items: center; justify-content: center;
     background: rgba(5, 3, 2, 0.78);
     backdrop-filter: blur(3px);
@@ -258,7 +258,8 @@
   #overlay.open { opacity: 1; pointer-events: auto; }
   #card {
     display: flex; align-items: flex-start;
-    width: 92vw; max-width: 920px; max-height: 86vh;
+    width: var(--card-w, 92vw); max-height: var(--card-max-h, 86vh);
+    overflow: hidden;
     padding: 30px;
     background: linear-gradient(160deg, rgba(48, 29, 14, 0.96), rgba(24, 14, 7, 0.97));
     border: 1px solid rgba(216, 180, 106, 0.25);
@@ -269,7 +270,7 @@
   }
   #overlay.open #card { transform: none; }
   #cover-wrap {
-    flex: 0 0 auto; width: 34vw; max-width: 300px; height: 51vw; max-height: 450px;
+    flex: 0 0 auto; width: var(--cover-w, 300px); height: var(--cover-h, 450px);
     margin-right: 34px;
     position: relative; border-radius: 3px; overflow: hidden;
     box-shadow: 0 16px 40px rgba(0,0,0,0.8), 0 0 0 1px rgba(0,0,0,0.4);
@@ -290,7 +291,7 @@
   .fallback .ft { font-size: 22px; line-height: 1.25; }
   .fallback .fa { font-size: 14px; font-style: italic; opacity: 0.8; }
   .fallback .rule { width: 50%; border-top: 1px solid currentColor; opacity: 0.5; }
-  #info { flex: 1 1 auto; min-width: 0; overflow-y: auto; max-height: calc(86vh - 60px); padding-right: 6px; }
+  #info { flex: 1 1 auto; min-width: 0; overflow-y: auto; max-height: var(--info-max-h, calc(86vh - 60px)); padding-right: 6px; }
   #info h2 { margin: 4px 0 6px; font-weight: normal; font-size: 26px; line-height: 1.2; color: #f7e7cc; }
   #info .by { font-style: italic; color: #d8b46a; font-size: 16px; margin-bottom: 14px; }
   #info .meta { font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase; color: rgba(241, 223, 196, 0.55); margin-bottom: 18px; }
@@ -326,11 +327,9 @@
   }
   #empty code { background: rgba(0,0,0,0.08); padding: 2px 6px; border-radius: 3px; font-size: 14px; }
 
-  @media (max-width: 700px) {
-    #card { flex-direction: column; align-items: center; overflow-y: auto; }
-    #cover-wrap { width: 60vw; height: 90vw; max-height: 60vh; margin: 0 0 20px 0; }
-    #info { max-height: none; }
-  }
+  body.narrow #card { flex-direction: column; align-items: center; overflow-y: auto; }
+  body.narrow #cover-wrap { margin: 0 0 20px 0; }
+  body.narrow #info { max-height: none; }
 </style>
 </head>
 <body>
@@ -384,6 +383,58 @@
     return;
   }
   const books = data.books;
+
+  // ── Fit the visible screen ──
+  // TV browsers (Silk on Fire TV, for one) show the page zoomed in or partly
+  // under their toolbar, so 100vh and 100vw are bigger than what you can see.
+  // Measure the visible area instead and size everything from that.
+  function fitScreen() {
+    const vv = window.visualViewport;
+    const W = vv ? vv.width : window.innerWidth;
+    const H = vv ? vv.height : window.innerHeight;
+    const css = document.documentElement.style;
+    // Space above, between and below the rows: top margin, case padding,
+    // four boards, bottom margin, and a little slack.
+    const around = 56 + 14 + 4 * 18 + 24 + 8;
+    css.setProperty('--row-h', Math.max(40, Math.floor((H - around) / 4)) + 'px');
+    css.setProperty('--case-min-w', Math.max(0, W - 160) + 'px');
+
+    const narrow = W < 700;
+    document.body.classList.toggle('narrow', narrow);
+    const cardW = Math.min(920, W * 0.92);
+    const cardH = H * 0.9;
+    let coverW, coverH;
+    if (narrow) {
+      coverW = Math.min(W * 0.6, (cardH * 0.5) / 1.5);
+    } else {
+      coverW = Math.min(300, cardW * 0.36, (cardH - 60) / 1.5);
+    }
+    coverH = coverW * 1.5;
+    css.setProperty('--card-w', Math.round(cardW) + 'px');
+    css.setProperty('--card-max-h', Math.round(cardH) + 'px');
+    css.setProperty('--cover-w', Math.round(coverW) + 'px');
+    css.setProperty('--cover-h', Math.round(coverH) + 'px');
+    css.setProperty('--info-max-h', Math.round(cardH - 60) + 'px');
+
+    // Pin the shelf, the lighting, the cover view and the hint to the part of
+    // the page you can actually see.
+    const left = vv ? vv.offsetLeft : 0, top = vv ? vv.offsetTop : 0;
+    ['room', 'candlelight', 'vignette', 'overlay'].forEach(id => {
+      const el = document.getElementById(id);
+      el.style.left = left + 'px'; el.style.top = top + 'px';
+      el.style.width = W + 'px'; el.style.height = H + 'px';
+      el.style.right = 'auto'; el.style.bottom = 'auto';
+    });
+    const hintEl = document.getElementById('hint');
+    hintEl.style.top = (top + H - 28) + 'px'; hintEl.style.bottom = 'auto';
+    hintEl.style.left = (left + W / 2) + 'px';
+  }
+  fitScreen();
+  window.addEventListener('resize', fitScreen);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', fitScreen);
+    window.visualViewport.addEventListener('scroll', fitScreen);
+  }
 
   // ── Deterministic "randomness" so a book always looks the same ──
   function hash(str) {
@@ -517,6 +568,7 @@
   fitSpines();
   let fitTimer;
   window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitSpines, 150); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitSpines, 150); });
 
   function shortTitle(title) {
     return (title || '').replace(/\s*\([^)]*#\s*[\d.]+[^)]*\)\s*$/, '');
@@ -592,7 +644,7 @@
     kids.forEach(k => el.appendChild(k));
   }
 
-  const FORMAT_NAMES = { audible: 'Audible', kindle: 'Kindle', print: 'Print' };
+  const FORMAT_NAMES = { audible: 'Audible', kindle: 'Kindle', print: 'Print', cd: 'Audio CD' };
   const overlay = document.getElementById('overlay');
   const wrap = document.getElementById('cover-wrap');
   let openToken = 0, lastFocus = null;
@@ -803,7 +855,7 @@
     if (k === 'PageUp' || k === 'ChannelUp' || k === 'MediaRewind' || c === 33 || c === 427 || c === 412) return 'pageup';
     if (k === 'Home' || c === 36) return 'home';
     if (k === 'End' || c === 35) return 'end';
-    if (k === 'f' || k === 'F') return 'full';
+    if (k === 'f' || k === 'F' || k === 'MediaPlayPause' || c === 179) return 'full';
     return null;
   }
 

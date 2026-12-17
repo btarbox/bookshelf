@@ -172,7 +172,8 @@ def setup_wizard():
 
     # Amazon print
     print("\n4. Print books you bought on Amazon")
-    oz = find_first(["Your Orders*.zip", "Your Orders", "Retail.OrderHistory*.csv", "Order History*.csv"])
+    oz = find_first(["Your Orders*.zip", "Your Orders", "Retail.OrderHistory*.csv", "Order History*.csv",
+                     "Order_History*.csv"])
     if oz and yes(f"   Found {rel(oz)}. Use it?", True):
         plan["inputs"].append(oz)
     else:
@@ -286,6 +287,8 @@ def look_up(books, args, out_dir):
             b["cover"] = hit["cover"]
         if not b.get("author") and hit.get("authors"):
             b["author"] = hit["authors"]
+        if b.get("sources") == ["print"] and hit.get("isbn_title"):
+            b["title"] = hit["isbn_title"]
         if not b.get("description") and hit.get("description"):
             b["description"] = hit["description"]
         if not b.get("year") and hit.get("year"):
@@ -294,6 +297,30 @@ def look_up(books, args, out_dir):
             b["pages"] = hit["pages"]
     if failures:
         print(f"{failures} lookups failed on network errors. Run again to retry just those.")
+
+
+def load_skip_list(path):
+    """One entry per line: part of a title (case doesn't matter) or an exact
+    ISBN or ASIN. Lines starting with # are notes."""
+    entries = []
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                entries.append(line.lower())
+    return entries
+
+
+def skip_books(books, entries):
+    keep, dropped = [], []
+    for b in books:
+        codes = {(b.get("isbn") or "").lower(), (b.get("asin") or "").lower()} - {""}
+        title = b["title"].lower()
+        if any(e in codes or e in title for e in entries):
+            dropped.append(b)
+        else:
+            keep.append(b)
+    return keep, dropped
 
 
 PUBLIC_FIELDS = ("title", "author", "year", "pages", "minutes", "rating", "shelf", "cover", "description", "formats")
@@ -332,6 +359,8 @@ def main():
                     help="remove a saved Audible sign-in, and its device on your account, then exit")
     ap.add_argument("--kindle-app", action="store_true",
                     help="read the library of the Kindle app installed on this computer")
+    ap.add_argument("--skip", metavar="FILE",
+                    help="titles to leave off the shelf, one per line (default: skip_books.txt here, if it exists)")
     ap.add_argument("--setup", action="store_true", help="ask step by step (the default with no arguments)")
     ap.add_argument("-o", "--output", default=os.path.join(HERE, "books.js"),
                     help="where to write the book list (default: books.js next to this script)")
@@ -382,6 +411,13 @@ def main():
     if not args.no_covers:
         look_up(books, args, os.path.dirname(os.path.abspath(args.output)))
         books = merge(books)  # print orders now have authors, so they can match
+    skip_path = args.skip or os.path.join(HERE, "skip_books.txt")
+    if os.path.exists(skip_path):
+        books, dropped = skip_books(books, load_skip_list(skip_path))
+        if dropped:
+            print(f"Left off {len(dropped)} titles listed in {rel(skip_path)}")
+    elif args.skip:
+        print(f"Can't find {args.skip}; skipping nothing.")
     books.sort(key=sort_key)
 
     counts = {}

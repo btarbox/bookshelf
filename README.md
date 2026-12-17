@@ -47,7 +47,7 @@ A book you own in more than one form shows up once. Tap it and you'll see *Kindl
 Audible is the only source that needs your Amazon account, and it's entirely up to you. Here's what happens if you say yes:
 
 - **Your password goes to Amazon, not to this script.** The script opens Amazon's real sign-in page in your browser. You sign in there, two-step code and all.
-- **When you finish, the browser shows a "Page not found" error.** That's normal. Copy the address from the address bar and paste it into the script. That address carries a one-time pass, not your password.
+- **When you finish, the browser shows a "Page not found" error.** That's normal. Copy the address from the address bar, go back to the script, and press Enter. The script reads the address from your clipboard, because it's too long for a Mac terminal to accept as a paste (the terminal just beeps). That address carries a one-time pass, not your password.
 - **Amazon treats the script like a new Audible app** while it reads your library, so it appears under *Your Devices* on your Amazon account.
 - **Afterward it signs out and removes that device.** Nothing is saved.
 - **If you'd rather not sign in every time,** choose "stay signed in" (or pass `--remember-audible`). The sign-in is then saved in your home folder at `~/.candlelight-bookshelf/audible_auth.json`, readable only by you on a Mac or Linux, and never inside this project. `python3 find_books.py --audible-forget` deletes it and removes the device.
@@ -74,7 +74,13 @@ Amazon doesn't let scripts sign in to your order history, and it actively blocks
 2. Confirm the email. The download usually arrives in a few days.
 3. Give the script the zip (or the folder you unzipped it into).
 
-The script keeps only physical books. Amazon gives print books an ISBN as their product code, which is how it tells them from the phone chargers. Order exports don't include authors, so those are looked up by ISBN.
+You can also give the script just the order history file inside the export (`Order History.csv` or `Retail.OrderHistory.1.csv`).
+
+The script keeps only books. Newer exports list each item's binding (Paperback, Hardcover...) in a "Department" column, which is how it tells books from phone chargers. Audiobooks on CD come along too, shown as *Audio CD*. Older exports lack that column, so there it goes by the ISBN Amazon uses as the product code for print books. Order exports don't include authors, so the script looks those up, along with a cleaner title, by ISBN.
+
+### Leaving things off
+
+Amazon files notebooks and sketch pads under "Paperback", and a shared household account brings in everyone's books. To leave something off the shelf, list it in `skip_books.txt` next to the script: one line per title, any part of the title, in any case (an exact ISBN or ASIN works too). See `examples/skip_books.txt`.
 
 ## Options
 
@@ -90,6 +96,7 @@ The script keeps only physical books. Amazon gives print books an ISBN as their 
 | `--owner "Brian's"` | Puts your name on the brass plaque: *Brian's Library* |
 | `--shelf read` | Only this Goodreads shelf. Repeat it for more than one |
 | `--all-shelves` | Every Goodreads shelf, `to-read` too |
+| `--skip FILE` | Titles to leave off. Default: `skip_books.txt` next to the script, if it exists |
 | `--no-covers` | Skip the cover lookups. The page looks covers up when you tap a book |
 | `--refresh` | Ignore saved lookups and look everything up again |
 | `-o FILE` | Write somewhere other than `books.js` |
@@ -114,6 +121,8 @@ Open `index.html` in the TV's web browser (or host it with GitHub Pages, below, 
 | Channel up / down | Jump ten books |
 
 This works with plain arrow-button remotes (Samsung, LG, Android TV, Fire TV) as long as the browser passes the arrows to the page. If yours moves an on-screen cursor instead, use the cursor to click books, or cast the shelf from a laptop. Pointer remotes like LG's Magic Remote work like a mouse, and moving the pointer turns the highlight off until you press an arrow again. A computer keyboard works the same way, with Enter and Esc.
+
+The shelf sizes itself to the part of the screen you can actually see, so it still fits when a TV browser zooms in or shows its toolbar over the page. On a Fire TV remote, **Play/Pause** switches full screen on and off, if Silk passes that button to the page.
 
 Books are sorted by the author's last name, then title. Spine thickness comes from the page count (or the listening time, for audiobooks), so *Cryptonomicon* looks like *Cryptonomicon*.
 
@@ -154,7 +163,7 @@ Audible, Kindle and Amazon don't offer a public way to read your own library. Th
 | `find_books.py` | Asks where your books are and builds `books.js` |
 | `shelf/` | The readers for each source, merging, cover lookups |
 | `tools/kindle-export.html` | The "Save my Kindle list" bookmark |
-| `examples/` | A sample Goodreads export and a sample text list |
+| `examples/` | A sample Goodreads export, a sample text list and a sample skip list |
 
 ## License
 
