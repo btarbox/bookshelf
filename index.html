@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candlelight Bookshelf</title>
+<style>
+  :root {
+    --row-h: calc((100vh - 150px) / 4);
+    --board-h: 18px;
+    --side-w: 30px;
+    --wood-dark: #2a1709;
+    --wood: #5b3418;
+    --wood-light: #7a4a24;
+    --glow: rgba(255, 170, 70, 0.18);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #0b0705;
+    color: #f1dfc4;
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* ── ROOM ─────────────────────────────────────────── */
+  #room {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none;
+    cursor: grab;
+    touch-action: none; /* our own drag handles touch scrolling */
+    background:
+      radial-gradient(ellipse 70% 60% at 50% 45%, #24150b 0%, #120b06 60%, #080503 100%);
+  }
+  #room::-webkit-scrollbar { display: none; }
+  #room.grabbing { cursor: grabbing; }
+
+  #candlelight {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 20;
+    background:
+      radial-gradient(ellipse 55% 50% at var(--cx, 30%) var(--cy, 20%), var(--glow), transparent 70%),
+      radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%);
+    mix-blend-mode: screen;
+    animation: breathe 5s ease-in-out infinite;
+  }
+  #vignette {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 21;
+    background: radial-gradient(ellipse 110% 85% at 50% 50%, transparent 60%, rgba(0,0,0,0.7) 100%);
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 0.85; }
+    23% { opacity: 1; }
+    41% { opacity: 0.78; }
+    67% { opacity: 0.95; }
+  }
+
+  /* ── BOOKCASE ─────────────────────────────────────── */
+  #bookcase {
+    position: relative;
+    display: inline-block;
+    margin: 56px 80px 40px;
+    padding: 14px var(--side-w) 0;
+    min-width: calc(100vw - 160px);
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0 2px, transparent 2px 9px, rgba(255,255,255,0.015) 9px 11px, transparent 11px 23px),
+      linear-gradient(180deg, #1c0f06, #160c05 60%, #120904);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.8), inset 0 0 60px rgba(0,0,0,0.7);
+  }
+  #bookcase::before, #bookcase::after {
+    content: ""; position: absolute; top: -20px; bottom: -14px; width: var(--side-w);
+    background:
+      repeating-linear-gradient(180deg, rgba(0,0,0,0.18) 0 1px, transparent 1px 7px, rgba(255,220,170,0.04) 7px 8px, transparent 8px 19px),
+      linear-gradient(90deg, var(--wood-dark), var(--wood) 35%, var(--wood-light) 55%, var(--wood) 75%, var(--wood-dark));
+    box-shadow: 0 0 20px rgba(0,0,0,0.6);
+    z-index: 3;
+  }
+  #bookcase::before { left: 0; }
+  #bookcase::after { right: 0; }
+  #crown {
+    position: absolute; left: -10px; right: -10px; top: -34px; height: 22px; z-index: 4;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.15) 0 1px, transparent 1px 13px, rgba(255,220,170,0.05) 13px 14px, transparent 14px 31px),
+      linear-gradient(180deg, var(--wood-light), var(--wood) 45%, var(--wood-dark));
+    box-shadow: 0 6px 14px rgba(0,0,0,0.7);
+    border-radius: 3px 3px 0 0;
+  }
+  #plaque {
+    position: absolute; top: -30px; left: 50%; transform: translateX(-50%); z-index: 5;
+    padding: 2px 18px 3px;
+    background: linear-gradient(180deg, #d8b46a, #a07a35 55%, #7c5a22);
+    color: #2b1a07; font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+    border-radius: 2px; box-shadow: 0 1px 0 rgba(255,240,200,0.5) inset, 0 2px 5px rgba(0,0,0,0.6);
+    white-space: nowrap;
+  }
+
+  .shelf { position: relative; }
+  .row {
+    height: var(--row-h);
+    display: flex; align-items: flex-end; flex-wrap: nowrap;
+    padding: 0 10px;
+    position: relative;
+  }
+  .row::after { /* back-panel shadow under the board above */
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 26px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(0,0,0,0.65), transparent);
+  }
+  .board {
+    height: var(--board-h);
+    margin: 0 calc(var(--side-w) * -1 + 4px);
+    position: relative; z-index: 2;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.14) 0 1px, transparent 1px 17px, rgba(255,220,170,0.05) 17px 18px, transparent 18px 41px),
+      linear-gradient(180deg, var(--wood-light) 0%, var(--wood) 30%, #4a2a12 70%, var(--wood-dark) 100%);
+    box-shadow: 0 8px 14px rgba(0,0,0,0.75), 0 -1px 0 rgba(255,210,150,0.15) inset;
+  }
+
+  /* ── BOOKS ────────────────────────────────────────── */
+  .book {
+    position: relative;
+    flex: 0 0 auto;
+    margin-right: 1px;
+    border-radius: 2px 2px 1px 1px;
+    cursor: pointer;
+    overflow: hidden;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 0 8px;
+    box-shadow: inset 2px 0 3px rgba(255,255,255,0.12), inset -3px 0 5px rgba(0,0,0,0.45), 1px 0 2px rgba(0,0,0,0.6);
+    transition: transform 0.25s ease, filter 0.25s ease;
+    transform-origin: bottom center;
+  }
+  .book::before { /* rounded spine shading */
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(0,0,0,0.35), rgba(255,255,255,0.10) 30%, rgba(255,255,255,0.04) 55%, rgba(0,0,0,0.35));
+  }
+  .book .band { width: 100%; height: 0; border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); padding-top: 3px; opacity: 0.8; flex: 0 0 auto; }
+  .book .band.bottom { margin-top: auto; }
+  .book .title {
+    writing-mode: vertical-rl;
+    flex: 1 1 auto; min-height: 0;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    margin: 8px 0 6px;
+    color: var(--ink);
+    font-size: var(--fs, 12px);
+    letter-spacing: 0.03em;
+    text-shadow: 0 1px 1px rgba(0,0,0,0.5);
+  }
+  .book .author {
+    writing-mode: vertical-rl;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    max-height: 32%;
+    margin-bottom: 6px;
+    color: var(--ink); opacity: 0.72;
+    font-size: calc(var(--fs, 12px) * 0.78);
+    font-style: italic;
+    flex: 0 0 auto;
+  }
+  .book:hover, .book:focus-visible { transform: translateY(-8px); filter: brightness(1.18); outline: none; z-index: 2; }
+  .book:focus { outline: none; }
+
+  /* Remote control: a glowing highlight you move with the arrow buttons */
+  body.remote .book:hover { transform: none; filter: none; }
+  body.remote .book.selected {
+    transform: translateY(-16px);
+    filter: brightness(1.35);
+    z-index: 3;
+    box-shadow: 0 0 0 3px #ffd88a, 0 0 26px 8px rgba(255, 190, 80, 0.6),
+      inset 2px 0 3px rgba(255,255,255,0.12), inset -3px 0 5px rgba(0,0,0,0.45);
+  }
+
+  /* ── DECOR ────────────────────────────────────────── */
+  .bookend {
+    flex: 0 0 auto; width: 22px; height: 58%; margin: 0 4px;
+    background: linear-gradient(90deg, #3d3a36, #8d877d 40%, #5b5650 70%, #2b2926);
+    border-radius: 2px 10px 0 0;
+    box-shadow: 2px 0 6px rgba(0,0,0,0.6);
+  }
+  .bookend.right { border-radius: 10px 2px 0 0; }
+
+  .candle {
+    flex: 0 0 auto; width: 70px; height: 100%; position: relative; margin: 0 26px 0 30px;
+  }
+  .candle .holder {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 64px; height: 10px; border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 35%, #d9b46c, #8b6526 60%, #4a3410);
+    box-shadow: 0 3px 6px rgba(0,0,0,0.7);
+  }
+  .candle .wax {
+    position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
+    width: 26px; height: 46%;
+    background: linear-gradient(90deg, #cdbb9c, #f3e6cc 35%, #fff6e2 50%, #e4d3b3 70%, #b6a27f);
+    border-radius: 3px 3px 2px 2px;
+  }
+  .candle .wax::before { /* drip */
+    content: ""; position: absolute; top: 0; left: 4px; width: 6px; height: 16px;
+    background: #f6ead2; border-radius: 0 0 4px 4px;
+  }
+  .candle .wick {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(6px + 46%); width: 2px; height: 7px; background: #2a1d10;
+  }
+  .candle .flame {
+    position: absolute; left: 50%;
+    bottom: calc(6px + 46% + 4px);
+    width: 14px; height: 30px; margin-left: -7px;
+    background: radial-gradient(ellipse 50% 60% at 50% 70%, #fff8d8 0%, #ffd36b 35%, #ff9a2a 65%, rgba(255,90,0,0) 100%);
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    filter: blur(0.4px);
+    transform-origin: 50% 90%;
+    animation: flicker 2.4s infinite;
+  }
+  .candle .halo {
+    position: absolute; left: 50%; bottom: calc(6px + 46% - 40px);
+    width: 180px; height: 180px; margin-left: -90px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255,190,90,0.35), rgba(255,140,40,0.08) 45%, transparent 70%);
+    animation: breathe 3.1s ease-in-out infinite;
+  }
+  @keyframes flicker {
+    0%   { transform: scale(1, 1) rotate(-1deg); }
+    12%  { transform: scale(0.96, 1.06) rotate(1.5deg); }
+    25%  { transform: scale(1.03, 0.95) rotate(-2deg); }
+    38%  { transform: scale(0.98, 1.08) rotate(0.5deg); }
+    52%  { transform: scale(1.02, 0.97) rotate(-1deg); }
+    67%  { transform: scale(0.95, 1.04) rotate(2deg); }
+    81%  { transform: scale(1.04, 0.99) rotate(-1.5deg); }
+    100% { transform: scale(1, 1) rotate(-1deg); }
+  }
+
+  .plant { flex: 0 0 auto; width: 84px; height: 82%; position: relative; margin: 0 18px; }
+  .plant .pot {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 50px; height: 38%;
+    background: linear-gradient(90deg, #6e3520, #b0613b 40%, #8a4528 70%, #5a2a17);
+    clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
+  }
+  .plant .pot::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 18%;
+    background: linear-gradient(90deg, #7a3d24, #c4744b 45%, #96502f);
+  }
+  .plant .leaf {
+    position: absolute; bottom: 36%; left: 50%;
+    width: 18px; height: 52%;
+    background: linear-gradient(90deg, #1f3d1c, #3f6e2e 50%, #2a4f22);
+    border-radius: 50% 50% 50% 50% / 80% 80% 20% 20%;
+    transform-origin: 50% 100%;
+  }
+
+  /* ── COVER OVERLAY ────────────────────────────────── */
+  #overlay {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(5, 3, 2, 0.78);
+    backdrop-filter: blur(3px);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  #overlay.open { opacity: 1; pointer-events: auto; }
+  #card {
+    display: flex; align-items: flex-start;
+    width: 92vw; max-width: 920px; max-height: 86vh;
+    padding: 30px;
+    background: linear-gradient(160deg, rgba(48, 29, 14, 0.96), rgba(24, 14, 7, 0.97));
+    border: 1px solid rgba(216, 180, 106, 0.25);
+    border-radius: 6px;
+    box-shadow: 0 30px 90px rgba(0,0,0,0.85);
+    transform: translateY(14px) scale(0.98);
+    transition: transform 0.35s ease;
+  }
+  #overlay.open #card { transform: none; }
+  #cover-wrap {
+    flex: 0 0 auto; width: 34vw; max-width: 300px; height: 51vw; max-height: 450px;
+    margin-right: 34px;
+    position: relative; border-radius: 3px; overflow: hidden;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.8), 0 0 0 1px rgba(0,0,0,0.4);
+  }
+  #cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #cover-wrap.loading::after {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    background: linear-gradient(100deg, transparent 30%, rgba(255,230,180,0.12) 50%, transparent 70%);
+    background-size: 220% 100%;
+    animation: shimmer 1.3s linear infinite;
+  }
+  @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  .fallback {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    padding: 24px; text-align: center;
+  }
+  .fallback .rule { margin: 18px 0; }
+  .fallback .ft { font-size: 22px; line-height: 1.25; }
+  .fallback .fa { font-size: 14px; font-style: italic; opacity: 0.8; }
+  .fallback .rule { width: 50%; border-top: 1px solid currentColor; opacity: 0.5; }
+  #info { flex: 1 1 auto; min-width: 0; overflow-y: auto; max-height: calc(86vh - 60px); padding-right: 6px; }
+  #info h2 { margin: 4px 0 6px; font-weight: normal; font-size: 26px; line-height: 1.2; color: #f7e7cc; }
+  #info .by { font-style: italic; color: #d8b46a; font-size: 16px; margin-bottom: 14px; }
+  #info .meta { font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase; color: rgba(241, 223, 196, 0.55); margin-bottom: 18px; }
+  #info .stars { color: #e3b75a; letter-spacing: 0.1em; margin-left: 4px; }
+  #info .formats { display: flex; flex-wrap: wrap; margin: -6px 0 18px; }
+  #info .badge { margin: 0 8px 6px 0; }
+  #info .formats:empty { display: none; }
+  #info .badge {
+    font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 3px 9px; border-radius: 20px; color: #2b1a07;
+    background: linear-gradient(180deg, #d8b46a, #a88140);
+  }
+  #info p { font-size: 15px; line-height: 1.6; color: rgba(241, 223, 196, 0.86); margin: 0; }
+  #close {
+    position: absolute; top: 18px; right: 22px; background: none; border: none;
+    color: rgba(241,223,196,0.6); font-size: 30px; cursor: pointer; line-height: 1;
+  }
+  #close:hover { color: #fff; }
+
+  /* ── HINTS / EMPTY STATE ──────────────────────────── */
+  #hint {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 30;
+    font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase;
+    color: rgba(255, 200, 120, 0.5); pointer-events: none; transition: opacity 1s ease; white-space: nowrap;
+  }
+  #empty {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+  }
+  #empty .note {
+    max-width: 560px; padding: 34px 38px; line-height: 1.6;
+    background: linear-gradient(170deg, #efe1c4, #d9c49b); color: #3a2612;
+    border-radius: 3px; box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+  }
+  #empty code { background: rgba(0,0,0,0.08); padding: 2px 6px; border-radius: 3px; font-size: 14px; }
+
+  @media (max-width: 700px) {
+    #card { flex-direction: column; align-items: center; overflow-y: auto; }
+    #cover-wrap { width: 60vw; height: 90vw; max-height: 60vh; margin: 0 0 20px 0; }
+    #info { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<div id="room">
+  <div id="bookcase">
+    <div id="crown"></div>
+    <div id="plaque"></div>
+    <div id="shelves"></div>
+  </div>
+</div>
+<div id="candlelight"></div>
+<div id="vignette"></div>
+<div id="hint">&larr; drag to browse &rarr; &nbsp;&middot;&nbsp; tap a book &nbsp;&middot;&nbsp; arrow keys work too</div>
+
+<div id="overlay" aria-hidden="true">
+  <button id="close" aria-label="Close">&times;</button>
+  <div id="card" role="dialog" aria-modal="true" aria-labelledby="book-title">
+    <div id="cover-wrap"></div>
+    <div id="info">
+      <h2 id="book-title"></h2>
+      <div class="by" id="book-author"></div>
+      <div class="meta" id="book-meta"></div>
+      <div class="formats" id="book-formats"></div>
+      <p id="book-desc"></p>
+    </div>
+  </div>
+</div>
+
+<div id="empty"><div class="note">
+  <h2 style="margin-top:0;font-weight:normal">The shelves are empty</h2>
+  <p>This page reads its books from <code>books.js</code>, which doesn't exist yet. To fill the shelves:</p>
+  <ol>
+    <li>In this folder, run<br><code>python3 find_books.py</code><br>It asks where your books are: Goodreads, Audible, Kindle, Amazon.</li>
+    <li>Reload this page.</li>
+  </ol>
+  <p>The README has the details for each source.</p>
+</div></div>
+
+<script src="books.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const data = window.BOOKSHELF;
+  const ROWS = 4;
+
+  if (!data || !Array.isArray(data.books) || data.books.length === 0) {
+    document.getElementById('empty').style.display = 'flex';
+    document.getElementById('hint').style.display = 'none';
+    document.getElementById('plaque').textContent = 'Library';
+    return;
+  }
+  const books = data.books;
+
+  // ── Deterministic "randomness" so a book always looks the same ──
+  function hash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function rand(seed, n) { // nth pseudo-random value in [0,1) for a seed
+    let x = (seed + Math.imul(n + 1, 0x9E3779B1)) >>> 0;
+    x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16;
+    return (x >>> 0) / 4294967296;
+  }
+
+  // Cloth and leather bindings, with matching ink and trim
+  const BINDINGS = [
+    ['#5c1a1b', '#e9d29a', '#d4af37'], ['#1d3a2f', '#e6d5a8', '#c9a34a'], ['#1b2a4a', '#e8dcc0', '#c8a85a'],
+    ['#3b2412', '#f0dcb0', '#c79b4b'], ['#6b4423', '#f5e6c8', '#2a1a0c'], ['#2c2c2c', '#e2c58a', '#b38d3e'],
+    ['#7a2e1f', '#f3dfb5', '#e0b85a'], ['#40274a', '#ead9b5', '#c6a560'], ['#24414a', '#f1e3c4', '#d0aa5c'],
+    ['#8a6d3b', '#2b1d0e', '#3a2812'], ['#a3412b', '#fbecd0', '#f0c66a'], ['#d9cbb0', '#3a2a18', '#7b5a2a'],
+    ['#4a5a2a', '#efe0bc', '#d6b25c'], ['#1f1f3a', '#e3d3a8', '#bfa05a'], ['#5a3a5a', '#f2e2c4', '#d7b06a'],
+    ['#2f4a6a', '#f4e8cc', '#e0c27a'], ['#6e1e33', '#f2dcae', '#d8ae58'], ['#3e3324', '#e9d8b2', '#a88a4c'],
+  ];
+
+  function look(book) {
+    const seed = hash((book.title || '') + '|' + (book.author || ''));
+    // Audiobooks have minutes, not pages: about 0.56 pages per minute of listening.
+    const pages = Number(book.pages) || Math.round((Number(book.minutes) || 0) * 0.56);
+    const thick = pages
+      ? Math.max(18, Math.min(58, 14 + pages / 14))
+      : 20 + rand(seed, 1) * 22;
+    const [bg, ink, accent] = BINDINGS[seed % BINDINGS.length];
+    return {
+      seed, width: Math.round(thick), bg, ink, accent,
+      height: 0.78 + rand(seed, 2) * 0.18,
+    };
+  }
+
+  // ── Build the shelves ──
+  const looks = books.map(look);
+  const total = looks.reduce((s, l) => s + l.width + 1, 0);
+  const target = total / ROWS;
+  const rows = Array.from({ length: ROWS }, () => []);
+  let r = 0, acc = 0;
+  books.forEach((b, i) => {
+    if (r < ROWS - 1 && acc >= target * (r + 1)) r++;
+    rows[r].push(i);
+    acc += looks[i].width + 1;
+  });
+
+  const shelves = document.getElementById('shelves');
+  const plaque = document.getElementById('plaque');
+  const owner = (data.owner || '').trim();
+  plaque.textContent = (owner ? owner + ' Library' : 'Library') + ' · ' + books.length + ' books';
+
+  function decor(kind, extra) {
+    const el = document.createElement('div');
+    el.className = kind + (extra ? ' ' + extra : '');
+    if (kind === 'candle') {
+      el.innerHTML = '<div class="halo"></div><div class="holder"></div><div class="wax"></div><div class="wick"></div><div class="flame"></div>';
+    } else if (kind === 'plant') {
+      const leaves = [[-38, 0.9], [-18, 1.05], [0, 1.15], [20, 1.0], [40, 0.85], [-55, 0.7], [58, 0.65]];
+      el.innerHTML = '<div class="pot"></div>' + leaves.map(([deg, s]) =>
+        `<div class="leaf" style="transform: translateX(-50%) rotate(${deg}deg) scaleY(${s})"></div>`).join('');
+    }
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  }
+
+  rows.forEach((idxs, rowNum) => {
+    const shelf = document.createElement('div');
+    shelf.className = 'shelf';
+    const row = document.createElement('div');
+    row.className = 'row';
+
+    if (rowNum === 0 || rowNum === 2) row.appendChild(decor('bookend'));
+    if (rowNum === 1) row.appendChild(decor('plant'));
+
+    idxs.forEach(i => row.appendChild(spine(books[i], looks[i], i)));
+
+    if (rowNum === 0) row.appendChild(decor('candle'));
+    if (rowNum === 2) row.appendChild(decor('bookend', 'right'));
+    if (rowNum === 3) row.appendChild(decor('bookend', 'right'));
+
+    const board = document.createElement('div');
+    board.className = 'board';
+    shelf.append(row, board);
+    shelves.appendChild(shelf);
+  });
+
+  function spine(book, l, i) {
+    const el = document.createElement('div');
+    el.className = 'book';
+    el.tabIndex = 0;
+    el.dataset.i = i;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', book.title + (book.author ? ' by ' + book.author : ''));
+    el.style.width = l.width + 'px';
+    el.style.height = (l.height * 100).toFixed(1) + '%';
+    el.style.background = l.bg;
+    el.style.setProperty('--ink', l.ink);
+    el.style.setProperty('--accent', l.accent);
+    el.style.setProperty('--fs', Math.max(9, Math.min(14, l.width * 0.42)) + 'px');
+
+    const top = document.createElement('div'); top.className = 'band';
+    const t = document.createElement('div'); t.className = 'title'; t.textContent = shortTitle(book.title);
+    const a = document.createElement('div'); a.className = 'author'; a.textContent = lastName(book.author);
+    const bottom = document.createElement('div'); bottom.className = 'band bottom';
+    el.append(top, t);
+    if (l.width >= 22 && book.author) el.append(a);
+    el.append(bottom);
+    return el;
+  }
+
+  // A spine can't hold everything. If the title is cut off, give it the author's space.
+  function fitSpines() {
+    document.querySelectorAll('.book').forEach(el => {
+      const t = el.querySelector('.title'), a = el.querySelector('.author');
+      if (a) a.style.display = '';
+      if (!a) return;
+      // scrollHeight isn't reliable for ellipsized vertical text, so measure
+      // the title at its natural length with a throwaway copy.
+      const room = t.getBoundingClientRect().height;
+      const probe = t.cloneNode(true);
+      probe.style.cssText = 'position:absolute;visibility:hidden;flex:none;max-height:none;overflow:visible;text-overflow:clip;';
+      el.appendChild(probe);
+      const natural = probe.getBoundingClientRect().height;
+      probe.remove();
+      if (natural > room + 0.05) a.style.display = 'none';
+    });
+  }
+  fitSpines();
+  let fitTimer;
+  window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitSpines, 150); });
+
+  function shortTitle(title) {
+    return (title || '').replace(/\s*\([^)]*#\s*[\d.]+[^)]*\)\s*$/, '');
+  }
+  function lastName(author) {
+    const parts = (author || '').trim().split(/\s+/);
+    return parts[parts.length - 1] || '';
+  }
+
+  // ── Covers ──
+  const lookupCache = new Map();
+
+  async function lookupCover(book) {
+    // Used only when find_books.py didn't find one (or was run with --no-covers).
+    const key = book.title + '|' + book.author;
+    if (lookupCache.has(key)) return lookupCache.get(key);
+    const title = shortTitle(book.title).split(':')[0];
+    let result = null;
+    try {
+      const q = new URLSearchParams({ title, limit: '1', fields: 'cover_i,first_publish_year' });
+      if (book.author) q.set('author', book.author);
+      const res = await fetch('https://openlibrary.org/search.json?' + q);
+      if (res.ok) {
+        const d = await res.json();
+        const doc = d.docs && d.docs[0];
+        if (doc && doc.cover_i) result = { cover: `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`, year: doc.first_publish_year };
+      }
+    } catch (e) { /* offline or blocked; fall through */ }
+    if (!result) {
+      try {
+        const q = `intitle:"${title}"` + (book.author ? ` inauthor:"${book.author}"` : '');
+        const res = await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=1&q=' + encodeURIComponent(q));
+        if (res.ok) {
+          const d = await res.json();
+          const v = d.items && d.items[0] && d.items[0].volumeInfo;
+          const img = v && v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail);
+          if (img) result = { cover: img.replace('http://', 'https://').replace('&edge=curl', ''), description: v.description, year: (v.publishedDate || '').slice(0, 4) };
+        }
+      } catch (e) { /* fall through to the styled card */ }
+    }
+    lookupCache.set(key, result);
+    return result;
+  }
+
+  function fallbackCover(book, l) {
+    const f = document.createElement('div');
+    f.className = 'fallback';
+    f.style.background = `linear-gradient(90deg, rgba(0,0,0,0.35), transparent 12%), ${l.bg}`;
+    f.style.color = l.ink;
+    const ft = document.createElement('div'); ft.className = 'ft'; ft.textContent = shortTitle(book.title);
+    const rule = document.createElement('div'); rule.className = 'rule';
+    const fa = document.createElement('div'); fa.className = 'fa'; fa.textContent = book.author || '';
+    f.append(ft, rule, fa);
+    return f;
+  }
+
+  function showImage(wrap, url, book, l) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.alt = 'Cover of ' + book.title;
+      img.onload = () => {
+        // Some services return a 1x1 placeholder instead of a 404.
+        if (img.naturalWidth < 10) return resolve(false);
+        setKids(wrap, [img]); resolve(true);
+      };
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+  }
+
+  function setKids(el, kids) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    kids.forEach(k => el.appendChild(k));
+  }
+
+  const FORMAT_NAMES = { audible: 'Audible', kindle: 'Kindle', print: 'Print' };
+  const overlay = document.getElementById('overlay');
+  const wrap = document.getElementById('cover-wrap');
+  let openToken = 0, lastFocus = null;
+
+  async function openBook(i) {
+    const book = books[i], l = looks[i];
+    const token = ++openToken;
+    lastFocus = document.activeElement;
+    // A TV remote's Back button usually means "go back a page". Give it a page
+    // to go back from, so Back closes the book instead of leaving the shelf.
+    if (!(history.state && history.state.shelfBook)) {
+      try { history.pushState({ shelfBook: true }, ''); } catch (e) { /* some file:// setups refuse */ }
+    }
+
+    document.getElementById('book-title').textContent = book.title;
+    document.getElementById('book-author').textContent = book.author || '';
+    const meta = [];
+    if (book.year) meta.push(book.year);
+    const fmts = book.formats || [];
+    const audioOnly = fmts.length === 1 && fmts[0] === 'audible';
+    if (book.pages && !audioOnly) meta.push(book.pages + ' pages');
+    if (book.minutes) {
+      const h = Math.floor(book.minutes / 60), m = book.minutes % 60;
+      meta.push((h ? h + ' hr ' : '') + (m ? m + ' min' : '') + ' listen');
+    }
+    const metaEl = document.getElementById('book-meta');
+    metaEl.textContent = meta.join(' · ');
+    if (book.rating) {
+      const s = document.createElement('span'); s.className = 'stars';
+      s.textContent = (meta.length ? ' · ' : '') + '★'.repeat(book.rating) + '☆'.repeat(5 - book.rating);
+      metaEl.appendChild(s);
+    }
+    const badges = document.getElementById('book-formats');
+    setKids(badges, fmts.map(f => {
+      const s = document.createElement('span');
+      s.className = 'badge';
+      s.textContent = FORMAT_NAMES[f] || f;
+      return s;
+    }));
+    document.getElementById('book-desc').textContent = book.description || '';
+
+    setKids(wrap, [fallbackCover(book, l)]);
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    document.getElementById('close').focus();
+
+    wrap.classList.add('loading');
+    let ok = false;
+    if (book.cover) ok = await showImage(wrap, book.cover, book, l);
+    if (!ok && token === openToken) {
+      const found = await lookupCover(book);
+      if (token !== openToken) return;
+      if (found && found.cover) ok = await showImage(wrap, found.cover, book, l);
+      if (found && !book.description && found.description) {
+        document.getElementById('book-desc').textContent = found.description.replace(/<[^>]+>/g, ' ');
+      }
+    }
+    if (token === openToken) wrap.classList.remove('loading');
+  }
+
+  function closeBook() {
+    openToken++;
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+    wrap.classList.remove('loading');
+    const back = document.querySelector('.book.selected') || lastFocus;
+    if (back && back.focus) { try { back.focus({ preventScroll: true }); } catch (e) { back.focus(); } }
+  }
+
+  function requestClose() {
+    if (history.state && history.state.shelfBook) history.back(); // popstate closes it
+    else closeBook();
+  }
+  window.addEventListener('popstate', () => { if (overlay.classList.contains('open')) closeBook(); });
+
+  overlay.addEventListener('click', e => { if (e.target === overlay || e.target.id === 'close') requestClose(); });
+
+  // Warm the browser's image cache a few covers at a time so taps feel instant.
+  (function prefetch() {
+    const urls = books.map(b => b.cover).filter(Boolean);
+    let n = 0;
+    function next() {
+      if (n >= urls.length) return;
+      const img = new Image();
+      img.onload = img.onerror = () => setTimeout(next, 60);
+      img.src = urls[n++];
+    }
+    setTimeout(() => { for (let k = 0; k < 3; k++) next(); }, 1200);
+  })();
+
+  // ── Dragging, scrolling, keys ──
+  const room = document.getElementById('room');
+  let down = false, moved = 0, startX = 0, startScroll = 0, pressedBook = null;
+
+  room.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    down = true; moved = 0; startX = e.clientX; startScroll = room.scrollLeft;
+    pressedBook = e.target.closest('.book');
+  });
+  window.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - startX;
+    moved = Math.max(moved, Math.abs(dx));
+    if (moved > 5) { room.classList.add('grabbing'); room.scrollLeft = startScroll - dx * 1.2; }
+  });
+  window.addEventListener('pointerup', e => {
+    if (!down) return;
+    down = false; room.classList.remove('grabbing');
+    const target = e.target.closest && e.target.closest('.book');
+    if (moved <= 5 && pressedBook && target === pressedBook) openBook(+pressedBook.dataset.i);
+    pressedBook = null;
+  });
+  window.addEventListener('pointercancel', () => { down = false; pressedBook = null; room.classList.remove('grabbing'); });
+  room.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { room.scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
+
+  // ── Remote control and keyboard ──
+  // Arrows move a highlight from book to book, OK (Enter) opens it, Back closes.
+  const grid = Array.prototype.map.call(document.querySelectorAll('.row'),
+    row => Array.prototype.slice.call(row.querySelectorAll('.book'))).filter(r => r.length);
+  const order = [];  // every book element in reading order
+  grid.forEach((row, r) => row.forEach((el, c) => { el.dataset.r = r; el.dataset.c = c; order.push(el); }));
+  let selRow = -1, selCol = -1;
+
+  const hint = document.getElementById('hint');
+  const HINT_POINTER = hint.innerHTML;
+  const HINT_REMOTE = 'arrows to browse &nbsp;&middot;&nbsp; OK to open &nbsp;&middot;&nbsp; back to close';
+  let hintTimer;
+  function showHint(html) {
+    hint.innerHTML = html;
+    hint.style.opacity = '1';
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { hint.style.opacity = '0'; }, 7000);
+  }
+  room.addEventListener('scroll', () => {
+    if (!document.body.classList.contains('remote') && room.scrollLeft > 40) hint.style.opacity = '0';
+  }, { passive: true });
+
+  function remoteMode(on) {
+    if (document.body.classList.contains('remote') === on) return;
+    document.body.classList.toggle('remote', on);
+    showHint(on ? HINT_REMOTE : HINT_POINTER);
+  }
+  // A real mouse or pointer remote switches the highlight off. (Browsers send
+  // still "moves" after scrolling, so only count actual movement.)
+  window.addEventListener('pointermove', e => {
+    if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 3) remoteMode(false);
+  });
+
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  function centerX(el) { const r = el.getBoundingClientRect(); return r.left + r.width / 2; }
+
+  function select(r, c) {
+    r = clamp(r, 0, grid.length - 1);
+    c = clamp(c, 0, grid[r].length - 1);
+    if (selRow >= 0) grid[selRow][selCol].classList.remove('selected');
+    selRow = r; selCol = c;
+    const el = grid[r][c];
+    el.classList.add('selected');
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    // Keep the highlighted book near the middle of the screen.
+    const offset = centerX(el) - window.innerWidth / 2;
+    if (Math.abs(offset) > window.innerWidth * 0.2) {
+      const left = room.scrollLeft + offset;
+      if (room.scrollTo) room.scrollTo({ left, behavior: 'smooth' });
+      else room.scrollLeft = left;
+    }
+    return el;
+  }
+  function selectEl(el) { select(+el.dataset.r, +el.dataset.c); }
+  function nearestIn(r, x) {
+    let best = 0, bestD = Infinity;
+    grid[r].forEach((el, c) => { const d = Math.abs(centerX(el) - x); if (d < bestD) { bestD = d; best = c; } });
+    return best;
+  }
+  function current() { return selRow >= 0 ? grid[selRow][selCol] : null; }
+  function step(n) { // move n books in reading order; rows continue into each other
+    const el = current();
+    const i = clamp((el ? order.indexOf(el) : 0) + n, 0, order.length - 1);
+    selectEl(order[i]);
+  }
+  function startHere() { // first press: pick the book nearest the middle of the top row
+    select(0, nearestIn(0, window.innerWidth / 2));
+  }
+
+  // Clicking or tapping a book moves the highlight there too.
+  room.addEventListener('pointerup', e => {
+    const b = e.target.closest && e.target.closest('.book');
+    if (b && b.dataset.r !== undefined) {
+      if (selRow >= 0) grid[selRow][selCol].classList.remove('selected');
+      selRow = +b.dataset.r; selCol = +b.dataset.c;
+      b.classList.add('selected');
+    }
+  });
+
+  // Remotes name their buttons differently. Samsung Back is 10009, LG Back is 461.
+  function keyName(e) {
+    const k = e.key, c = e.keyCode;
+    if (k === 'ArrowLeft' || k === 'Left' || c === 37) return 'left';
+    if (k === 'ArrowRight' || k === 'Right' || c === 39) return 'right';
+    if (k === 'ArrowUp' || k === 'Up' || c === 38) return 'up';
+    if (k === 'ArrowDown' || k === 'Down' || c === 40) return 'down';
+    if (k === 'Enter' || k === ' ' || k === 'Select' || c === 13 || c === 32) return 'ok';
+    if (k === 'Escape' || k === 'Esc' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace' ||
+        c === 27 || c === 8 || c === 10009 || c === 461) return 'back';
+    if (k === 'PageDown' || k === 'ChannelDown' || k === 'MediaFastForward' || c === 34 || c === 428 || c === 417) return 'pagedown';
+    if (k === 'PageUp' || k === 'ChannelUp' || k === 'MediaRewind' || c === 33 || c === 427 || c === 412) return 'pageup';
+    if (k === 'Home' || c === 36) return 'home';
+    if (k === 'End' || c === 35) return 'end';
+    if (k === 'f' || k === 'F') return 'full';
+    return null;
+  }
+
+  document.addEventListener('keydown', e => {
+    const key = keyName(e);
+    if (!key) return;
+    const open = overlay.classList.contains('open');
+
+    if (open) {
+      const info = document.getElementById('info');
+      if (key === 'back') { e.preventDefault(); requestClose(); }
+      else if (key === 'left' || key === 'right') {
+        // Flip to the previous or next book without leaving the cover view.
+        e.preventDefault();
+        if (selRow < 0) startHere();
+        step(key === 'right' ? 1 : -1);
+        openBook(+current().dataset.i);
+      }
+      else if (key === 'down') { e.preventDefault(); info.scrollTop += 90; }
+      else if (key === 'up') { e.preventDefault(); info.scrollTop -= 90; }
+      else if (key === 'ok') { e.preventDefault(); requestClose(); }
+      return;
+    }
+
+    if (key === 'full') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      return;
+    }
+    if (key === 'back') return; // nothing open: let Back do what it normally does
+
+    e.preventDefault();
+    const fresh = !document.body.classList.contains('remote') || selRow < 0;
+    remoteMode(true);
+    if (key === 'ok') {
+      if (selRow < 0) return startHere();
+      const el = current();
+      selectEl(el);
+      return openBook(+el.dataset.i);
+    }
+    if (fresh && selRow < 0) return startHere();
+    if (fresh) return selectEl(current()); // just show where we are
+    if (key === 'left') step(-1);
+    else if (key === 'right') step(1);
+    else if (key === 'pagedown') step(10);
+    else if (key === 'pageup') step(-10);
+    else if (key === 'home') selectEl(order[0]);
+    else if (key === 'end') selectEl(order[order.length - 1]);
+    else if (key === 'up' || key === 'down') {
+      const r = selRow + (key === 'down' ? 1 : -1);
+      if (r >= 0 && r < grid.length) select(r, nearestIn(r, centerX(current())));
+    }
+  });
+
+  // Let the candle's warmth follow the candle.
+  const candle = document.querySelector('.candle .flame');
+  const light = document.getElementById('candlelight');
+  function placeLight() {
+    if (!candle) return;
+    const r = candle.getBoundingClientRect();
+    light.style.setProperty('--cx', (r.left + r.width / 2) + 'px');
+    light.style.setProperty('--cy', (r.top + r.height / 2) + 'px');
+  }
+  room.addEventListener('scroll', placeLight, { passive: true });
+  window.addEventListener('resize', placeLight);
+  placeLight();
+})();
+</script>
+</body>
+</html>

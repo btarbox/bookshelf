@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save your Kindle list</title>
+<style>
+  body {
+    margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start;
+    background: radial-gradient(ellipse at 50% 20%, #2a180b, #0b0705 70%);
+    font-family: Georgia, "Iowan Old Style", serif; color: #3a2612; padding: 48px 16px;
+  }
+  .note {
+    max-width: 640px; padding: 36px 42px; line-height: 1.6;
+    background: linear-gradient(170deg, #efe1c4, #d9c49b);
+    border-radius: 3px; box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+  }
+  h1 { font-weight: normal; margin-top: 0; }
+  ol li { margin-bottom: 12px; }
+  .bookmarklet {
+    display: inline-block; padding: 8px 18px; margin: 4px 0;
+    background: linear-gradient(180deg, #d8b46a, #a07a35 55%, #7c5a22);
+    color: #2b1a07; text-decoration: none; border-radius: 3px; font-size: 15px;
+    box-shadow: 0 1px 0 rgba(255,240,200,0.5) inset, 0 2px 6px rgba(0,0,0,0.4);
+    cursor: grab;
+  }
+  code, pre { background: rgba(0,0,0,0.08); border-radius: 3px; font-size: 13px; }
+  code { padding: 2px 5px; }
+  pre { padding: 12px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; }
+  a { color: #7a3d14; }
+  details { margin-top: 18px; }
+  summary { cursor: pointer; }
+  button { font: inherit; font-size: 14px; padding: 4px 12px; cursor: pointer; }
+  .small { font-size: 14px; opacity: 0.85; }
+</style>
+</head>
+<body>
+<div class="note">
+  <h1>Save your Kindle list</h1>
+  <p>Kindle has no export button, so this little bookmark does it for you. It runs in <em>your</em> browser, on Amazon's own Kindle page, while you're signed in. Your password never touches it, and the list goes straight to your Downloads folder. Nothing is sent anywhere else.</p>
+  <ol>
+    <li>Show your bookmarks bar (Ctrl+Shift+B, or &#8984;+Shift+B on a Mac).</li>
+    <li>Drag this button onto the bookmarks bar:<br>
+      <a class="bookmarklet" id="bookmarklet" href="#">Save my Kindle list</a>
+    </li>
+    <li>Open <a href="https://read.amazon.com/kindle-library" target="_blank" rel="noopener">read.amazon.com/kindle-library</a> and sign in if it asks. Outside the US, use your country's Kindle site, for example <code>read.amazon.co.uk</code>.</li>
+    <li>Click <strong>Save my Kindle list</strong> in your bookmarks bar. After a moment it saves <code>kindle_library.json</code> to your Downloads folder.</li>
+    <li>Move that file into the bookshelf folder and run<br><code>python3 find_books.py kindle_library.json</code><br>
+      <span class="small">(or just run <code>python3 find_books.py</code> and it will find the file).</span></li>
+  </ol>
+  <p class="small">Amazon doesn't document the page this reads, so it may stop working one day. If it does, the Kindle app on your computer is the other way in: the script can read its library file directly.</p>
+
+  <details>
+    <summary>Bookmark won't drag? Paste it instead.</summary>
+    <p class="small">On the Kindle library page, open the browser's developer console (F12, or &#8984;+Option+J on a Mac), paste this, and press Enter. Some browsers ask you to type <code>allow pasting</code> first.</p>
+    <button id="copy">Copy the code</button>
+    <pre id="shown"></pre>
+  </details>
+</div>
+
+<script type="text/plain" id="code">
+(async () => {
+  if (!/^read\.amazon\./.test(location.hostname)) {
+    alert('Open your Kindle library at read.amazon.com first, then click this bookmark again.');
+    location.href = 'https://read.amazon.com/kindle-library';
+    return;
+  }
+  const items = [];
+  let token = null, pages = 0;
+  try {
+    do {
+      const u = new URL('/kindle-library/search', location.origin);
+      u.searchParams.set('query', '');
+      u.searchParams.set('libraryType', 'BOOKS');
+      u.searchParams.set('sortType', 'acquisition_desc');
+      u.searchParams.set('querySize', '50');
+      if (token) u.searchParams.set('paginationToken', token);
+      const r = await fetch(u, { credentials: 'include' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      items.push(...(d.itemsList || []));
+      token = d.paginationToken;
+      pages++;
+      document.title = 'Saving Kindle list: ' + items.length + ' books';
+    } while (token && pages < 500);
+  } catch (e) {
+    alert('Couldn\'t read your Kindle library (' + e.message + ').\nMake sure you are signed in on this page. If you are, Amazon may have changed it; the Kindle app on your computer is the other way in.');
+    return;
+  }
+  const keep = items.map(i => ({ asin: i.asin, title: i.title, authors: i.authors, productUrl: i.productUrl, originType: i.originType }));
+  const blob = new Blob([JSON.stringify({ source: location.hostname, saved: new Date().toISOString(), items: keep }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'kindle_library.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  alert('Saved ' + keep.length + ' Kindle books to kindle_library.json in your Downloads folder.');
+})();
+</script>
+<script>
+  const code = document.getElementById('code').textContent.trim();
+  document.getElementById('bookmarklet').href = 'javascript:' + encodeURIComponent(code);
+  document.getElementById('bookmarklet').addEventListener('click', e => {
+    e.preventDefault();
+    alert('Drag this button to your bookmarks bar, then click it while you are on your Kindle library page.');
+  });
+  document.getElementById('shown').textContent = code;
+  document.getElementById('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(code); document.getElementById('copy').textContent = 'Copied'; }
+    catch (e) { alert('Select the code below and copy it by hand.'); }
+  });
+</script>
+</body>
+</html>

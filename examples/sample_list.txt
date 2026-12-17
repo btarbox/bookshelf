@@ -1,0 +1,6 @@
+# One book per line: Title | Author
+# Handy for Kindle or Audible libraries that aren't on Goodreads.
+The Left Hand of Darkness | Ursula K. Le Guin
+Project Hail Mary | Andy Weir
+Gödel, Escher, Bach | Douglas R. Hofstadter
+Other Minds | Peter Godfrey-Smith
